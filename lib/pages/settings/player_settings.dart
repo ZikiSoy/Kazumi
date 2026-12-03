@@ -9,6 +9,7 @@ import 'package:kazumi/pages/player/controller/player_aspect_ratio.dart';
 import 'package:kazumi/pages/settings/low_memory_mode_settings.dart';
 import 'package:kazumi/utils/constants.dart';
 import 'package:kazumi/services/storage/storage.dart';
+import 'package:kazumi/services/player/external_player.dart';
 import 'package:kazumi/services/player/pip_utils.dart';
 import 'package:kazumi/bean/settings/settings_list.dart';
 import 'package:kazumi/utils/device.dart';
@@ -31,6 +32,7 @@ class _PlayerSettingsPageState extends State<PlayerSettingsPage> {
   late bool hAenable;
   late bool androidEnableOpenSLES;
   late bool androidAutoEnterPIP;
+  late String androidExternalPlayer;
   late bool playResume;
   late bool showPlayerError;
   late bool privateMode;
@@ -64,6 +66,8 @@ class _PlayerSettingsPageState extends State<PlayerSettingsPage> {
         GStorage.getSetting<bool>(SettingsKeys.androidEnableOpenSLES);
     androidAutoEnterPIP =
         GStorage.getSetting<bool>(SettingsKeys.androidAutoEnterPIP);
+    androidExternalPlayer =
+        GStorage.getSetting<String>(SettingsKeys.androidExternalPlayer);
     playResume = GStorage.getSetting<bool>(SettingsKeys.playResume);
     privateMode = GStorage.getSetting<bool>(SettingsKeys.privateMode);
     showPlayerError = GStorage.getSetting<bool>(SettingsKeys.showPlayerError);
@@ -341,7 +345,7 @@ class _PlayerSettingsPageState extends State<PlayerSettingsPage> {
                 description: Text('当前视频播放完毕后自动播放下一集'),
                 initialValue: autoPlayNext,
               ),
-              if (Platform.isAndroid)
+              if (Platform.isAndroid) ...[
                 SettingsTile.switchTile(
                   leading: Icons.picture_in_picture_alt_rounded,
                   onToggle: (value) async {
@@ -356,6 +360,24 @@ class _PlayerSettingsPageState extends State<PlayerSettingsPage> {
                   description: Text('切到后台时，自动进入画中画'),
                   initialValue: androidAutoEnterPIP,
                 ),
+                SettingsDropdownTile<String>(
+                  leading: Icons.open_in_new_rounded,
+                  title: const Text('外部播放器'),
+                  description: const Text('外部播放时调用的播放器（MX Player Pro 支持自定义请求头与本地文件）'),
+                  value: androidExternalPlayer,
+                  options: AndroidExternalPlayerOption.labels,
+                  fallbackLabel: '系统默认',
+                  onChanged: (value) async {
+                    await GStorage.putSetting<String>(
+                      SettingsKeys.androidExternalPlayer,
+                      value,
+                    );
+                    setState(() {
+                      androidExternalPlayer = value;
+                    });
+                  },
+                ),
+              ],
               SettingsTile.switchTile(
                 leading: Icons.block_rounded,
                 onToggle: (value) async {

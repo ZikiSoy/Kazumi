@@ -31,12 +31,14 @@ class M3u8Segment {
   final String uri;
   final int discontinuityGroup;
   final M3u8Key? key;
+  final int mediaSequence;
 
   M3u8Segment({
     required this.duration,
     required this.uri,
     required this.discontinuityGroup,
     this.key,
+    this.mediaSequence = 0,
   });
 }
 
@@ -131,6 +133,8 @@ class M3u8Parser {
     final lines = content.split('\n').map((l) => l.trim()).toList();
     final segments = <M3u8Segment>[];
     double targetDuration = 0;
+    int mediaSequence = 0;
+    int segmentIndex = 0;
     bool hasEndList = false;
     bool isExplicitVod = false;
     bool isLiveEvent = false;
@@ -144,6 +148,10 @@ class M3u8Parser {
       if (line.startsWith('#EXT-X-TARGETDURATION:')) {
         targetDuration =
             double.parse(line.substring('#EXT-X-TARGETDURATION:'.length));
+      } else if (line.startsWith('#EXT-X-MEDIA-SEQUENCE:')) {
+        mediaSequence = int.tryParse(
+                line.substring('#EXT-X-MEDIA-SEQUENCE:'.length).trim()) ??
+            0;
       } else if (line == '#EXT-X-ENDLIST') {
         hasEndList = true;
       } else if (line == '#EXT-X-PLAYLIST-TYPE:VOD') {
@@ -164,7 +172,9 @@ class M3u8Parser {
           uri: uri,
           discontinuityGroup: currentDiscontinuityGroup,
           key: currentKey,
+          mediaSequence: mediaSequence + segmentIndex,
         ));
+        segmentIndex++;
         currentDuration = 0;
       }
     }
@@ -284,6 +294,7 @@ class M3u8Parser {
           uri: seg.uri,
           discontinuityGroup: seg.discontinuityGroup + groupOffset,
           key: seg.key,
+          mediaSequence: seg.mediaSequence,
         ));
         continue;
       }
@@ -314,6 +325,7 @@ class M3u8Parser {
             uri: ns.uri,
             discontinuityGroup: ns.discontinuityGroup + nestedBase,
             key: ns.key,
+            mediaSequence: ns.mediaSequence,
           ));
         }
 
@@ -326,6 +338,7 @@ class M3u8Parser {
           uri: seg.uri,
           discontinuityGroup: seg.discontinuityGroup + groupOffset,
           key: seg.key,
+          mediaSequence: seg.mediaSequence,
         ));
       }
     }

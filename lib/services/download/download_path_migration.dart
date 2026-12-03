@@ -11,9 +11,14 @@ import 'package:path/path.dart' as path;
 Future<void> rebaseIosDownloadPaths(
   Box<DownloadRecord> downloads, {
   Future<String> Function() downloadDirectory = getDefaultDownloadDirectory,
+  Future<String> Function()? stagingDirectory,
 }) async {
   try {
-    await _rebaseDownloadPaths(downloads, await downloadDirectory());
+    final base = await downloadDirectory();
+    final staging = stagingDirectory != null
+        ? await stagingDirectory()
+        : path.join(path.dirname(base), 'download_staging');
+    await _rebaseDownloadPaths(downloads, base, staging);
   } catch (error, stackTrace) {
     // Existing boxes remain usable even if migration cannot be persisted (for
     // example on a full disk). Retry from the saved records on the next launch.
@@ -28,6 +33,7 @@ Future<void> rebaseIosDownloadPaths(
 Future<void> _rebaseDownloadPaths(
   Box<DownloadRecord> downloads,
   String downloadBase,
+  String stagingBase,
 ) async {
   var changed = false;
   for (final key in downloads.keys.toList()) {
@@ -41,14 +47,24 @@ Future<void> _rebaseDownloadPaths(
         continue;
       }
 
+      final isFlat = episode.downloadDirectory.contains('download_staging') ||
+          (episode.localM3u8Path.isNotEmpty &&
+              path.basename(path.dirname(episode.localM3u8Path)) ==
+                  path.basename(downloadBase));
+
       final directory = path.join(
-        downloadBase,
+        isFlat ? stagingBase : downloadBase,
         '${record.bangumiId}_${record.pluginName}',
         '${entry.key}',
       );
       final videoPath = episode.localM3u8Path.isEmpty
           ? ''
-          : path.join(directory, path.basename(episode.localM3u8Path));
+          : path.join(
+              isFlat && path.basename(episode.localM3u8Path) != 'playlist.m3u8'
+                  ? downloadBase
+                  : directory,
+              path.basename(episode.localM3u8Path),
+            );
       if (episode.downloadDirectory == directory &&
           episode.localM3u8Path == videoPath) {
         continue;

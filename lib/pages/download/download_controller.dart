@@ -315,6 +315,8 @@ abstract class _DownloadController with Store {
         ),
       ),
       record.createdAt,
+      bangumiOriginalName: record.bangumiOriginalName,
+      bangumiAliases: List<String>.from(record.bangumiAliases),
     );
   }
 
@@ -336,6 +338,7 @@ abstract class _DownloadController with Store {
       episode.episodePageUrl,
       danmakuData: episode.danmakuData,
       danDanBangumiID: episode.danDanBangumiID,
+      roadName: episode.roadName,
     );
   }
 
@@ -467,11 +470,14 @@ abstract class _DownloadController with Store {
   Future<void> startDownload({
     required int bangumiId,
     required String bangumiName,
+    String bangumiOriginalName = '',
+    List<String> bangumiAliases = const [],
     required String bangumiCover,
     required String pluginName,
     required int episodeNumber,
     required String episodeName,
     required int road,
+    String roadName = '',
     required String episodePageUrl,
   }) async {
     final recordKey = '${pluginName}_$bangumiId';
@@ -484,7 +490,16 @@ abstract class _DownloadController with Store {
           pluginName,
           {},
           DateTime.now(),
+          bangumiOriginalName: bangumiOriginalName,
+          bangumiAliases: List<String>.from(bangumiAliases),
         );
+
+    if (record.bangumiOriginalName.isEmpty && bangumiOriginalName.isNotEmpty) {
+      record.bangumiOriginalName = bangumiOriginalName;
+    }
+    if (record.bangumiAliases.isEmpty && bangumiAliases.isNotEmpty) {
+      record.bangumiAliases = List<String>.from(bangumiAliases);
+    }
 
     if (episodePageUrl.isNotEmpty) {
       for (final entry in record.episodes.entries) {
@@ -511,6 +526,7 @@ abstract class _DownloadController with Store {
       '',
       0,
       episodePageUrl,
+      roadName: roadName,
     );
 
     record.episodes[episodeNumber] = episode;
@@ -648,6 +664,10 @@ abstract class _DownloadController with Store {
         httpHeaders: httpHeaders,
         adBlockerEnabled: adBlockerEnabled,
         episode: freshEpisode,
+        bangumiName: freshRecord.bangumiName,
+        bangumiOriginalName: freshRecord.bangumiOriginalName,
+        bangumiAliases: freshRecord.bangumiAliases,
+        roadName: freshEpisode.roadName,
       ));
     } finally {
       _releaseResolveLease(key, lease);
@@ -829,6 +849,10 @@ abstract class _DownloadController with Store {
         httpHeaders: httpHeaders,
         adBlockerEnabled: adBlockerEnabled,
         episode: episode,
+        bangumiName: record.bangumiName,
+        bangumiOriginalName: record.bangumiOriginalName,
+        bangumiAliases: record.bangumiAliases,
+        roadName: episode.roadName,
       ));
     } else {
       _cancelResolve(recordKey, episodeNumber);
@@ -949,6 +973,10 @@ abstract class _DownloadController with Store {
         httpHeaders: httpHeaders,
         adBlockerEnabled: adBlockerEnabled,
         episode: episode,
+        bangumiName: record.bangumiName,
+        bangumiOriginalName: record.bangumiOriginalName,
+        bangumiAliases: record.bangumiAliases,
+        roadName: episode.roadName,
       ));
     } else {
       episode.status = DownloadStatus.resolving;

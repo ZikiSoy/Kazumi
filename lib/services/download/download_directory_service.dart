@@ -41,10 +41,27 @@ class DownloadDirectoryService {
       : '';
 
   /// Restores sandbox access to the custom directory before anything reads or
-  /// writes downloads. Other platforms keep the access granted when picking.
+  /// writes downloads. On Android, verifies storage access wasn't revoked.
   Future<void> restoreAccess() async {
     final directory = customDirectory;
-    if (!Platform.isMacOS || directory.isEmpty) return;
+    if (directory.isEmpty) return;
+    if (Platform.isAndroid) {
+      try {
+        final granted =
+            await _androidChannel.invokeMethod<bool>('hasStorageAccess') ??
+                false;
+        _accessLost = !granted;
+      } on MissingPluginException {
+        _accessLost = false;
+      } catch (e) {
+        KazumiLogger().w(
+          'DownloadDirectoryService: failed to verify Android storage access',
+          error: e,
+        );
+      }
+      return;
+    }
+    if (!Platform.isMacOS) return;
     try {
       final restored = await _bookmarks.resolveBookmark(
         GStorage.getSetting(SettingsKeys.downloadDirectoryBookmark),
@@ -65,6 +82,17 @@ class DownloadDirectoryService {
         'DownloadDirectoryService: failed to restore access to $directory',
         error: e,
       );
+    }
+  }
+
+  /// Notifies Android MediaStore so newly saved video files show up immediately
+  /// in external players (such as MX Player Pro) and file managers.
+  Future<void> scanFile(String filePath) async {
+    if (!Platform.isAndroid || filePath.isEmpty) return;
+    try {
+      await _androidChannel.invokeMethod<void>('scanFile', {'path': filePath});
+    } catch (_) {
+      // Best-effort only.
     }
   }
 

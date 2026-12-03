@@ -220,11 +220,14 @@ class _DownloadEpisodeSheetState extends State<DownloadEpisodeSheet> {
         bangumiName: bangumiItem.nameCn.isNotEmpty
             ? bangumiItem.nameCn
             : bangumiItem.name,
+        bangumiOriginalName: bangumiItem.name,
+        bangumiAliases: bangumiItem.alias,
         bangumiCover: bangumiItem.images['large'] ?? '',
         pluginName: plugin.name,
         episodeNumber: episodeNumber,
         episodeName: identifier,
         road: widget.road,
+        roadName: currentRoadData.name,
         episodePageUrl: episodePageUrl,
       );
     }

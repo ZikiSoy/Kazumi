@@ -949,6 +949,11 @@ class _PlayerItemPanelState extends State<PlayerItemPanel> {
                     onPressed: playerController.launchExternalPlayer,
                     label: '外部播放',
                   ),
+                  if (Platform.isAndroid)
+                    KazumiMenuItem(
+                      onPressed: playerController.launchMxPlayerPro,
+                      label: 'MX Player Pro 播放',
+                    ),
                   SubmenuButton(
                     menuChildren: [
                       KazumiMenuItem(

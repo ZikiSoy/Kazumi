@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:flutter_modular/flutter_modular.dart';
@@ -10,6 +12,7 @@ import 'package:kazumi/pages/download/download_controller.dart';
 import 'package:kazumi/pages/download/download_widgets.dart';
 import 'package:kazumi/pages/video/video_playback_args.dart';
 import 'package:kazumi/services/logging/logger.dart';
+import 'package:kazumi/services/player/external_playback_launcher.dart';
 import 'package:kazumi/utils/format.dart';
 
 class DownloadPage extends StatefulWidget {
@@ -47,7 +50,16 @@ class _DownloadPageState extends State<DownloadPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const SysAppBar(title: Text('下载管理')),
+      appBar: SysAppBar(
+        title: const Text('下载管理'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.settings_outlined),
+            tooltip: '下载设置',
+            onPressed: () => context.pushNamed('/settings/download-settings'),
+          ),
+        ],
+      ),
       body: Observer(builder: (context) {
         final recordKeys = downloadController.recordKeys.toList();
         _expanded.removeWhere((key, _) => !recordKeys.contains(key));
@@ -167,6 +179,15 @@ class _DownloadPageState extends State<DownloadPage> {
           tooltip: '播放',
           visualDensity: VisualDensity.compact,
         ));
+        if (Platform.isAndroid) {
+          buttons.add(IconButton(
+            icon: Icon(Icons.open_in_new_rounded,
+                size: 20, color: colorScheme.onSurfaceVariant),
+            onPressed: () => _playEpisodeExternally(record, episode),
+            tooltip: '外部播放',
+            visualDensity: VisualDensity.compact,
+          ));
+        }
         break;
       case DownloadStatus.downloading:
         buttons.add(IconButton(
@@ -278,6 +299,33 @@ class _DownloadPageState extends State<DownloadPage> {
         downloadedEpisodes: downloadedEpisodes,
       ),
     );
+  }
+
+  Future<void> _playEpisodeExternally(
+      DownloadRecord record, DownloadEpisode episode) async {
+    final localPath = downloadController.getLocalVideoPath(
+      record.bangumiId,
+      record.pluginName,
+      episode.episodeNumber,
+    );
+    if (localPath == null) {
+      KazumiDialog.showToast(message: '本地文件不存在');
+      return;
+    }
+
+    final episodeLabel = episode.episodeName.isNotEmpty
+        ? episode.episodeName
+        : '第 ${episode.episodeNumber} 集';
+    final title = record.bangumiName.isEmpty
+        ? episodeLabel
+        : '${record.bangumiName} · $episodeLabel';
+
+    await ExternalPlaybackLauncher(
+      videoUrl: () => localPath,
+      referer: () => '',
+      title: () => title,
+      isLocalPlayback: () => true,
+    ).launch();
   }
 
   void _confirmDeleteEpisode(DownloadRecord record, DownloadEpisode episode) {

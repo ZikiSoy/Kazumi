@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -25,6 +26,7 @@ class DownloadDirectoryHandler(private val activity: Activity) : MethodChannel.M
         private const val ACCESS_REQUEST = 53010
         private const val DIRECTORY_REQUEST = 53011
         private const val EXTERNAL_DOCUMENTS = "com.android.externalstorage.documents"
+        private const val DOWNLOADS_DOCUMENTS = "com.android.providers.downloads.documents"
     }
 
     private var accessResult: MethodChannel.Result? = null
@@ -32,8 +34,16 @@ class DownloadDirectoryHandler(private val activity: Activity) : MethodChannel.M
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
+            "hasStorageAccess" -> result.success(hasStorageAccess())
             "requestStorageAccess" -> requestStorageAccess(result)
             "pickDirectory" -> pickDirectory(call.argument<String>("initialDirectory"), result)
+            "scanFile" -> {
+                val filePath = call.argument<String>("path")
+                if (!filePath.isNullOrBlank()) {
+                    MediaScannerConnection.scanFile(activity, arrayOf(filePath), null, null)
+                }
+                result.success(null)
+            }
             else -> result.notImplemented()
         }
     }
@@ -173,18 +183,36 @@ class DownloadDirectoryHandler(private val activity: Activity) : MethodChannel.M
         return roots
     }
 
+    @Suppress("DEPRECATION")
     private fun resolveDirectory(uri: Uri): File? {
         // A document URI is not a filesystem path. Only resolve known local
         // storage volumes, never invent a path for cloud/virtual providers.
-        if (uri.scheme != "content" || uri.authority != EXTERNAL_DOCUMENTS ||
-            !DocumentsContract.isTreeUri(uri)) return null
+        if (uri.scheme != "content" || !DocumentsContract.isTreeUri(uri)) return null
         val documentId = DocumentsContract.getTreeDocumentId(uri)
+        if (uri.authority == DOWNLOADS_DOCUMENTS) {
+            if (documentId == "downloads") {
+                return Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            }
+            if (documentId.startsWith("raw:")) {
+                val rawDir = File(documentId.removePrefix("raw:"))
+                val root = storageRoots().firstOrNull { contains(it.second, rawDir) }?.second
+                return if (root != null) rawDir else null
+            }
+            return null
+        }
+        if (uri.authority != EXTERNAL_DOCUMENTS) return null
         val separator = documentId.indexOf(':')
         if (separator < 0) return null
         val volumeId = documentId.substring(0, separator)
+        val relativePath = documentId.substring(separator + 1)
+        if (volumeId.equals("home", ignoreCase = true)) {
+            val docsRoot = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
+            val directory = if (relativePath.isEmpty()) docsRoot else File(docsRoot, relativePath)
+            return if (contains(docsRoot, directory)) directory else null
+        }
         val root = storageRoots().firstOrNull { it.first.equals(volumeId, ignoreCase = true) }?.second
             ?: return null
-        val directory = File(root, documentId.substring(separator + 1))
+        val directory = File(root, relativePath)
         return if (contains(root, directory)) directory else null
     }
 

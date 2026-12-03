@@ -1,6 +1,7 @@
 package com.example.kazumi
 
 import android.app.PendingIntent
+import android.content.ComponentName
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.BroadcastReceiver
@@ -21,6 +22,7 @@ import android.util.Rational
 import android.view.View
 import androidx.annotation.NonNull
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -29,15 +31,20 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import com.ryanheise.audioservice.AudioService
 import com.ryanheise.audioservice.AudioServiceActivity
+import java.io.File
 
 class MainActivity: AudioServiceActivity() {
     private val CHANNEL = "com.predidit.kazumi/intent"
     private val STORAGE_CHANNEL = "com.predidit.kazumi/storage"
     private val PIP_CHANNEL = "com.predidit.kazumi/pip"
+    private val MX_PLAYER_PRO_PACKAGE = "com.mxtech.videoplayer.pro"
+    private val MX_PLAYER_PRO_ACTIVITY = "com.mxtech.videoplayer.pro.ActivityScreen"
     private var intentChannel: MethodChannel? = null
     private var pipChannel: MethodChannel? = null
     private var downloadDirectoryChannel: MethodChannel? = null
     private var downloadDirectoryHandler: DownloadDirectoryHandler? = null
+    private var hlsConverterChannel: MethodChannel? = null
+    private var hlsToMp4Converter: HlsToMp4Converter? = null
 
     private var pipIsPlaying = false
     private var pipDanmakuEnabled = false
@@ -80,6 +87,10 @@ class MainActivity: AudioServiceActivity() {
         downloadDirectoryChannel = null
         downloadDirectoryHandler?.dispose()
         downloadDirectoryHandler = null
+        hlsConverterChannel?.setMethodCallHandler(null)
+        hlsConverterChannel = null
+        hlsToMp4Converter?.dispose()
+        hlsToMp4Converter = null
         unregisterPipActionReceiverIfNeeded()
         // audio_service stays bound for the whole activity lifetime, so its
         // own stopSelf() never destroys a service started for playback.
@@ -112,16 +123,48 @@ class MainActivity: AudioServiceActivity() {
             flutterEngine.dartExecutor.binaryMessenger, DownloadDirectoryHandler.CHANNEL
         )
         downloadDirectoryChannel?.setMethodCallHandler(downloadDirectoryHandler)
+        hlsToMp4Converter = HlsToMp4Converter(applicationContext)
+        hlsConverterChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger, HlsToMp4Converter.CHANNEL
+        )
+        hlsConverterChannel?.setMethodCallHandler(hlsToMp4Converter)
         intentChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
         intentChannel?.setMethodCallHandler { call, result ->
             if (call.method == "openWithMime") {
                 val url = call.argument<String>("url")
                 val mimeType = call.argument<String>("mimeType")
+                val title = call.argument<String>("title")
                 if (url != null && mimeType != null) {
-                    openWithMime(url, mimeType)
-                    result.success(null)
+                    try {
+                        openWithMime(url, mimeType, title)
+                        result.success(null)
+                    } catch (e: Exception) {
+                        result.error("LAUNCH_FAILED", e.message, null)
+                    }
                 } else {
                     result.error("INVALID_ARGUMENT", "URL and MIME type required", null)
+                }
+            } else if (call.method == "isMxPlayerProInstalled") {
+                result.success(isPackageInstalled(MX_PLAYER_PRO_PACKAGE))
+            } else if (call.method == "openWithMxPlayerPro") {
+                val url = call.argument<String>("url")
+                if (url.isNullOrBlank()) {
+                    result.error("INVALID_ARGUMENT", "URL or file path required", null)
+                    return@setMethodCallHandler
+                }
+                if (!isPackageInstalled(MX_PLAYER_PRO_PACKAGE)) {
+                    result.error("NOT_INSTALLED", "MX Player Pro is not installed", null)
+                    return@setMethodCallHandler
+                }
+                val mimeType = call.argument<String>("mimeType")
+                val title = call.argument<String>("title")
+                val headers = call.argument<Map<String, String>>("headers")
+                val positionMs = call.argument<Number>("positionMs")?.toInt()
+                try {
+                    openWithMxPlayerPro(url, mimeType, title, headers, positionMs)
+                    result.success(null)
+                } catch (e: Exception) {
+                    result.error("LAUNCH_FAILED", e.message, null)
                 }
             } else if (call.method == "getAndroidSdkVersion") {
                 val sdkVersion = getAndroidSdkVersion()
@@ -180,10 +223,115 @@ class MainActivity: AudioServiceActivity() {
         }
     }
 
-    private fun openWithMime(url: String, mimeType: String) {
-        val intent = Intent()
-        intent.action = Intent.ACTION_VIEW
-        intent.setDataAndType(Uri.parse(url), mimeType)
+    private fun isPackageInstalled(pkg: String): Boolean {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                packageManager.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                packageManager.getPackageInfo(pkg, 0)
+            }
+            true
+        } catch (_: PackageManager.NameNotFoundException) {
+            false
+        }
+    }
+
+    private fun resolveMediaUri(urlOrPath: String): Pair<Uri, Boolean> {
+        val trimmed = urlOrPath.trim()
+        val parsed = Uri.parse(trimmed)
+        val scheme = parsed.scheme?.lowercase()
+        if (scheme == "http" || scheme == "https" || scheme == "content") {
+            return parsed to false
+        }
+        val localFile = if (scheme == "file") {
+            File(parsed.path ?: trimmed)
+        } else {
+            File(trimmed)
+        }
+        val contentUri = FileProvider.getUriForFile(
+            this,
+            "$packageName.kazumi.fileprovider",
+            localFile
+        )
+        return contentUri to true
+    }
+
+    private fun inferMimeType(urlOrPath: String, requestedMimeType: String?): String {
+        if (!requestedMimeType.isNullOrBlank()) return requestedMimeType
+        val cleanPath = Uri.parse(urlOrPath).path?.lowercase() ?: urlOrPath.lowercase()
+        return when {
+            cleanPath.endsWith(".m3u8") -> "application/x-mpegURL"
+            cleanPath.endsWith(".mkv") -> "video/x-matroska"
+            cleanPath.endsWith(".ts") -> "video/mp2t"
+            cleanPath.endsWith(".webm") -> "video/webm"
+            cleanPath.endsWith(".flv") -> "video/x-flv"
+            cleanPath.endsWith(".mov") -> "video/quicktime"
+            cleanPath.endsWith(".mp4") || cleanPath.endsWith(".m4v") -> "video/mp4"
+            else -> "video/*"
+        }
+    }
+
+    private fun openWithMime(url: String, mimeType: String, title: String? = null) {
+        val (uri, isLocal) = resolveMediaUri(url)
+        val resolvedMime = inferMimeType(url, mimeType)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, resolvedMime)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (isLocal) {
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            if (!title.isNullOrBlank()) {
+                putExtra("title", title)
+            }
+        }
+        startActivity(intent)
+    }
+
+    private fun openWithMxPlayerPro(
+        url: String,
+        mimeType: String?,
+        title: String?,
+        headers: Map<String, String>?,
+        positionMs: Int?
+    ) {
+        val (uri, isLocal) = resolveMediaUri(url)
+        val resolvedMime = inferMimeType(url, mimeType)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, resolvedMime)
+            setPackage(MX_PLAYER_PRO_PACKAGE)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (isLocal) {
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            if (!title.isNullOrBlank()) {
+                putExtra("title", title)
+            }
+            if (positionMs != null && positionMs > 0) {
+                putExtra("position", positionMs)
+            }
+            if (!isLocal && !headers.isNullOrEmpty()) {
+                val flatHeaders = ArrayList<String>(headers.size * 2)
+                for ((key, value) in headers) {
+                    if (key.isNotBlank() && value.isNotBlank()) {
+                        flatHeaders.add(key)
+                        flatHeaders.add(value)
+                    }
+                }
+                if (flatHeaders.isNotEmpty()) {
+                    putExtra("headers", flatHeaders.toTypedArray())
+                }
+            }
+        }
+        // Prefer MX Player Pro's direct playback activity when available.
+        val directActivity = ComponentName(MX_PLAYER_PRO_PACKAGE, MX_PLAYER_PRO_ACTIVITY)
+        val probe = Intent(intent).setComponent(directActivity)
+        if (probe.resolveActivity(packageManager) != null) {
+            intent.component = directActivity
+        }
+        if (isLocal) {
+            grantUriPermission(MX_PLAYER_PRO_PACKAGE, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
         startActivity(intent)
     }
 

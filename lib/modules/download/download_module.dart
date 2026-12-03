@@ -22,6 +22,12 @@ class DownloadRecord {
   @HiveField(5)
   DateTime createdAt;
 
+  @HiveField(6, defaultValue: '')
+  String bangumiOriginalName;
+
+  @HiveField(7, defaultValue: <String>[])
+  List<String> bangumiAliases;
+
   String get key => '${pluginName}_$bangumiId';
 
   DownloadRecord(
@@ -30,8 +36,10 @@ class DownloadRecord {
     this.bangumiCover,
     this.pluginName,
     this.episodes,
-    this.createdAt,
-  );
+    this.createdAt, {
+    this.bangumiOriginalName = '',
+    this.bangumiAliases = const [],
+  });
 }
 
 @HiveType(typeId: 8)
@@ -87,6 +95,10 @@ class DownloadEpisode {
   @HiveField(15, defaultValue: 0)
   int danDanBangumiID;
 
+  /// 下载源/播放线路名称
+  @HiveField(16, defaultValue: '')
+  String roadName;
+
   DownloadEpisode(
     this.episodeNumber,
     this.episodeName,
@@ -104,6 +116,7 @@ class DownloadEpisode {
     this.episodePageUrl, {
     this.danmakuData = '',
     this.danDanBangumiID = 0,
+    this.roadName = '',
   });
 }
 

@@ -75,6 +75,15 @@ class PlayerController implements Disposable {
       ExternalPlaybackLauncher(
     videoUrl: () => videoUrl,
     referer: () => referer,
+    httpHeaders: () => _httpHeaders,
+    title: () => mediaTitle,
+    positionMs: () => playback.currentPosition.inMilliseconds,
+    isLocalPlayback: () => isLocalPlayback,
+    onBeforeLaunch: () async {
+      if (playback.playing) {
+        await pause();
+      }
+    },
   );
 
   late int bangumiId;
@@ -82,6 +91,7 @@ class PlayerController implements Disposable {
   late int currentDanmakuEpisodeNumber;
   late int currentRoad;
   late String referer;
+  Map<String, String> _httpHeaders = const {};
   String? coverUrl;
   String videoUrl = '';
   String _bangumiName = '';
@@ -187,6 +197,7 @@ class PlayerController implements Disposable {
     currentDanmakuEpisodeNumber = params.danmakuEpisodeNumber;
     currentRoad = params.currentRoad;
     referer = params.referer;
+    _httpHeaders = Map<String, String>.from(params.httpHeaders);
 
     KazumiLogger().i(
         'PlayerController: ${params.isLocalPlayback ? "local" : "online"} playback, url: ${params.videoUrl}');
@@ -461,6 +472,10 @@ class PlayerController implements Disposable {
 
   Future<void> launchExternalPlayer() async {
     await externalPlayback.launch();
+  }
+
+  Future<void> launchMxPlayerPro() async {
+    await externalPlayback.launch(forceMxPlayerPro: true);
   }
 
   Future<void> createSyncPlayRoom(

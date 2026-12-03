@@ -408,6 +408,11 @@ class SettingsKeys {
     false,
     group: SettingGroup.player,
   );
+  static const androidExternalPlayer = SettingKey<String>(
+    'androidExternalPlayer',
+    'system',
+    group: SettingGroup.player,
+  );
   static const defaultSuperResolutionMode = SettingKey<int>(
     _SettingBoxKey.defaultSuperResolutionMode,
     1,
@@ -654,6 +659,7 @@ class SettingsKeys {
     androidEnableOpenSLES,
     androidVideoRenderer,
     androidAutoEnterPIP,
+    androidExternalPlayer,
     defaultSuperResolutionMode,
     disableSuperResolutionWarning,
     playerDisableAnimations,

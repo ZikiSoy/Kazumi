@@ -64,7 +64,7 @@ const List<_SettingsGroup> _settingsGroups = [
       ),
       _SettingsCategory(
         label: '下载设置',
-        description: '并发数与弹幕缓存',
+        description: '下载位置、并发数与弹幕缓存',
         icon: Icons.downloading_rounded,
         path: '/settings/download-settings',
       ),

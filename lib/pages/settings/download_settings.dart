@@ -145,8 +145,8 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
                     const SizedBox(height: 8),
                     Text(
                       _hasCustomDirectory
-                          ? '当前使用自定义下载位置，修改后仅对新下载生效'
-                          : '当前使用默认下载位置，修改后仅对新下载生效',
+                          ? '当前使用自定义下载位置，文件直接保存在该目录（不生成子目录），修改后仅对新下载生效'
+                          : '当前使用默认下载位置，文件直接保存在该目录（不生成子目录），修改后仅对新下载生效',
                       style: TextStyle(
                         color: Theme.of(context).textTheme.bodySmall?.color,
                       ),
@@ -188,12 +188,12 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
             tiles: [
               SettingsTile(
                 leading: Icons.info_outline_rounded,
-                title: Text('关于并发设置'),
+                title: Text('关于下载与命名'),
                 description: Text(
-                  '• 集数并发：同时下载多少集视频\n'
-                  '• 分片并发：每集内同时下载多少个视频片段\n'
-                  '• 较高的并发可提升速度，但可能被服务器限制\n'
-                  '• 修改后对新开始的下载生效',
+                  '• 单一目录平铺保存，不在下载目录中创建子目录\n'
+                  '• 文件命名格式：剧名.[s季]e集.下载站.下载源.后缀（无季信息时不加 s 编号）\n'
+                  '• 安卓端 M3U8 下载完成后会自动无损封装为 MP4\n'
+                  '• 集数并发与分片并发修改后对新开始的下载生效',
                 ),
               ),
             ],
