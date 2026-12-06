@@ -3,6 +3,7 @@ import 'package:kazumi/bean/dialog/dialog_helper.dart';
 import 'package:kazumi/bean/settings/settings_list.dart';
 import 'package:kazumi/services/network/acceleration_mode.dart';
 import 'package:kazumi/services/network/bangumi_acceleration.dart';
+import 'package:kazumi/services/network/bangumi_search_api.dart';
 import 'package:kazumi/services/network/image_acceleration.dart';
 import 'package:kazumi/services/network/rules_mirror.dart';
 import 'package:kazumi/services/storage/storage.dart';
@@ -29,6 +30,14 @@ class _NetworkMirrorSettingsState extends State<NetworkMirrorSettings> {
         current: BangumiAcceleration.current,
         modes: BangumiAcceleration.values,
         setting: SettingsKeys.bangumiAcceleration,
+      ),
+      _tile(
+        icon: Icons.search_rounded,
+        title: '番剧搜索接口',
+        description: '选择 Bangumi 搜索服务节点',
+        current: BangumiSearchApi.current,
+        modes: BangumiSearchApi.values,
+        setting: SettingsKeys.bangumiSearchApi,
       ),
       _tile(
         icon: Icons.extension_rounded,

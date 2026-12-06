@@ -56,7 +56,7 @@ class BangumiClient {
     CancelToken? cancelToken,
   }) async {
     final uri = Uri.parse(url);
-    final route = _route(uri, requiresAuth);
+    final route = _route(uri, requiresAuth, method);
     try {
       final response = await DioFactory.bangumiDio.request(
         route == BangumiAcceleration.mirror
@@ -86,12 +86,36 @@ class BangumiClient {
     }
   }
 
+  bool get _hasMirrorCredentials =>
+      (bangumiMirrorCredentials['id']?.trim().isNotEmpty ?? false) &&
+      (bangumiMirrorCredentials['value']?.trim().isNotEmpty ?? false);
+
+  bool _isMirrorSupportedPath(String method, String path) {
+    // The Kazumi mirror does not proxy next.bgm.tv's /p1/search/subjects.
+    if (method == 'POST' && path == '/p1/search/subjects') {
+      return false;
+    }
+    return true;
+  }
+
   /// User-scoped requests always reach the official API over ECH.
-  BangumiAcceleration _route(Uri uri, bool requiresAuth) {
+  /// Mirror mode also falls back to ECH for endpoints not hosted by the mirror
+  /// or protected endpoints when mirror signing credentials are absent.
+  BangumiAcceleration _route(Uri uri, bool requiresAuth, String method) {
     if (!ApiEndpoints.bangumiPublicApiHosts.contains(uri.host)) {
       return BangumiAcceleration.direct;
     }
-    return requiresAuth ? BangumiAcceleration.ech : BangumiAcceleration.current;
+    if (requiresAuth) {
+      return BangumiAcceleration.ech;
+    }
+    final current = BangumiAcceleration.current;
+    if (current == BangumiAcceleration.mirror) {
+      if (!_isMirrorSupportedPath(method, uri.path) ||
+          (_isProtectedMirrorPath(method, uri.path) && !_hasMirrorCredentials)) {
+        return BangumiAcceleration.ech;
+      }
+    }
+    return current;
   }
 
   Map<String, dynamic> _headers({

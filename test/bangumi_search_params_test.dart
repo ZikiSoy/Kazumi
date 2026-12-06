@@ -41,4 +41,39 @@ void main() {
       expect(filter['nsfw'], isFalse);
     });
   });
+
+  group('BangumiApi.buildBangumiNextSearchParams', () {
+    test('uses date filter and p1-compatible integer rating bounds', () {
+      final params = BangumiApi.buildBangumiNextSearchParams(
+        'frieren',
+        tags: ['奇幻'],
+        sort: 'score',
+        dateRange: const SearchDateRange(
+          start: '2023-09-01',
+          end: '2023-12-01',
+        ),
+        scoreRange: const SearchDoubleRange(min: 8.5, max: 10.0),
+      );
+      final filter = params['filter'] as Map<String, dynamic>;
+
+      expect(params['keyword'], 'frieren');
+      expect(params['sort'], 'score');
+      expect(filter['type'], [2]);
+      expect(filter['tag'], ['奇幻']);
+      expect(filter['date'], ['>=2023-09-01', '<2023-12-01']);
+      expect(filter.containsKey('air_date'), isFalse);
+      // Max 10.0 is omitted because next.bgm.tv/p1 rejects `<=10`.
+      expect(filter['rating'], ['>=8']);
+      expect(filter['nsfw'], isFalse);
+    });
+
+    test('includes upper integer rating bound when below 10', () {
+      final params = BangumiApi.buildBangumiNextSearchParams(
+        'frieren',
+        scoreRange: const SearchDoubleRange(min: 7.0, max: 9.0),
+      );
+      final filter = params['filter'] as Map<String, dynamic>;
+      expect(filter['rating'], ['>=7', '<=9']);
+    });
+  });
 }

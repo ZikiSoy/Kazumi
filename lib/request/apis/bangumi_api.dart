@@ -1,4 +1,5 @@
 import 'package:kazumi/services/logging/logger.dart';
+import 'package:kazumi/services/network/bangumi_search_api.dart';
 import 'package:kazumi/request/config/api_endpoints.dart';
 import 'package:kazumi/request/clients/bangumi_client.dart';
 import 'package:kazumi/request/core/network_exception.dart';
@@ -306,6 +307,84 @@ class BangumiApi {
     };
   }
 
+  static List<String> _buildNextRatingFilter(SearchDoubleRange scoreRange) {
+    final filters = <String>[];
+    if (scoreRange.min != null && scoreRange.min! > 0) {
+      final minInt = scoreRange.min!.floor().clamp(1, 9);
+      filters.add('>=$minInt');
+    }
+    // next.bgm.tv/p1 rejects `<=10` and decimal ratings; omit upper bound at 10.
+    if (scoreRange.max != null && scoreRange.max! < 10) {
+      final maxInt = scoreRange.max!.ceil().clamp(1, 9);
+      filters.add('<=$maxInt');
+    }
+    return filters;
+  }
+
+  static Map<String, dynamic> buildBangumiNextSearchParams(
+    String keyword, {
+    List<String> tags = const [],
+    String sort = 'heat',
+    SearchDateRange? dateRange,
+    SearchIntRange? rankRange,
+    SearchDoubleRange? scoreRange,
+    List<int> weekdays = const [],
+  }) {
+    final rankFilter = rankRange?.isValid == true
+        ? _buildNumberFilter<int>(rankRange!.min, rankRange.max)
+        : (sort == 'rank')
+            ? [">0", "<=99999"]
+            : [">=0", "<=99999"];
+
+    final filter = <String, dynamic>{
+      "type": [2],
+      if (tags.isNotEmpty) "tag": tags,
+      "rank": rankFilter,
+      "nsfw": false,
+    };
+
+    if (dateRange?.isValid == true) {
+      filter["date"] = [">=${dateRange!.start}", "<${dateRange.end}"];
+    }
+    if (scoreRange?.isValid == true) {
+      final ratingFilter = _buildNextRatingFilter(scoreRange!);
+      if (ratingFilter.isNotEmpty) {
+        filter["rating"] = ratingFilter;
+      }
+    }
+    if (weekdays.isNotEmpty) {
+      filter["air_weekday"] = weekdays.toSet().toList()..sort();
+    }
+
+    return <String, dynamic>{
+      'keyword': keyword,
+      'sort': sort,
+      'filter': filter,
+    };
+  }
+
+  static BangumiSearchPage _parseSearchResponse(dynamic jsonData) {
+    final List<BangumiItem> bangumiList = [];
+    final jsonList = jsonData['data'] as List? ?? const [];
+    for (final dynamic jsonItem in jsonList) {
+      if (jsonItem is Map<String, dynamic>) {
+        try {
+          final BangumiItem bangumiItem = BangumiItem.fromJson(jsonItem);
+          if (bangumiItem.nameCn != '') {
+            bangumiList.add(bangumiItem);
+          }
+        } catch (e) {
+          KazumiLogger()
+              .e('Network: resolve search results failed', error: e);
+        }
+      }
+    }
+    return BangumiSearchPage(
+      items: bangumiList,
+      rawCount: jsonList.length,
+    );
+  }
+
   static Future<BangumiSearchPage?> bangumiSearch(String keyword,
       {List<String> tags = const [],
       int limit = 20,
@@ -314,44 +393,65 @@ class BangumiApi {
       SearchDateRange? dateRange,
       SearchIntRange? rankRange,
       SearchDoubleRange? scoreRange,
-      List<int> weekdays = const []}) async {
-    List<BangumiItem> bangumiList = [];
+      List<int> weekdays = const [],
+      BangumiSearchApi? searchApi}) async {
+    final mode = searchApi ?? BangumiSearchApi.current;
 
-    final params = buildBangumiSearchParams(
-      keyword,
-      tags: tags,
-      sort: sort,
-      dateRange: dateRange,
-      rankRange: rankRange,
-      scoreRange: scoreRange,
-      weekdays: weekdays,
-    );
+    Future<BangumiSearchPage> queryNext() async {
+      final params = buildBangumiNextSearchParams(
+        keyword,
+        tags: tags,
+        sort: sort,
+        dateRange: dateRange,
+        rankRange: rankRange,
+        scoreRange: scoreRange,
+        weekdays: weekdays,
+      );
+      final jsonData = await _client.post(
+        ApiEndpoints.formatUrl(
+            ApiEndpoints.bangumiAPINextDomain + ApiEndpoints.bangumiSearchNext,
+            [limit, offset]),
+        data: params,
+      );
+      return _parseSearchResponse(jsonData);
+    }
 
-    try {
+    Future<BangumiSearchPage> queryV0() async {
+      final params = buildBangumiSearchParams(
+        keyword,
+        tags: tags,
+        sort: sort,
+        dateRange: dateRange,
+        rankRange: rankRange,
+        scoreRange: scoreRange,
+        weekdays: weekdays,
+      );
       final jsonData = await _client.post(
         ApiEndpoints.formatUrl(
             ApiEndpoints.bangumiAPIDomain + ApiEndpoints.bangumiRankSearch,
             [limit, offset]),
         data: params,
       );
-      final jsonList = jsonData['data'];
-      for (dynamic jsonItem in jsonList) {
-        if (jsonItem is Map<String, dynamic>) {
+      return _parseSearchResponse(jsonData);
+    }
+
+    try {
+      switch (mode) {
+        case BangumiSearchApi.next:
+          return await queryNext();
+        case BangumiSearchApi.v0:
+          return await queryV0();
+        case BangumiSearchApi.auto:
           try {
-            BangumiItem bangumiItem = BangumiItem.fromJson(jsonItem);
-            if (bangumiItem.nameCn != '') {
-              bangumiList.add(bangumiItem);
-            }
+            return await queryNext();
           } catch (e) {
-            KazumiLogger()
-                .e('Network: resolve search results failed', error: e);
+            KazumiLogger().w(
+              'Network: next.bgm.tv search failed, falling back to api.bgm.tv',
+              error: e,
+            );
+            return await queryV0();
           }
-        }
       }
-      return BangumiSearchPage(
-        items: bangumiList,
-        rawCount: jsonList.length,
-      );
     } catch (e) {
       KazumiLogger().e('Network: unknown search problem', error: e);
       return null;

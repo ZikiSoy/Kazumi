@@ -287,6 +287,11 @@ class SettingsKeys {
     '',
     group: SettingGroup.proxy,
   );
+  static const bangumiSearchApi = SettingKey<String>(
+    'bangumiSearchApi',
+    'auto',
+    group: SettingGroup.proxy,
+  );
   static const rulesMirror = SettingKey<String>(
     'rulesMirror',
     '',
@@ -635,6 +640,7 @@ class SettingsKeys {
     enableBangumiProxy,
     imageAcceleration,
     bangumiAcceleration,
+    bangumiSearchApi,
     rulesMirror,
     enableSystemProxy,
     defaultStartupPage,

@@ -101,6 +101,10 @@ class ApiEndpoints {
   /// 番剧信息
   static const String bangumiInfoByIDNext = '/p1/subjects/{0}';
 
+  /// 番剧搜索 (Next p1)
+  static const String bangumiSearchNext =
+      '/p1/search/subjects?limit={0}&offset={1}';
+
   /// 番剧评论
   static const String bangumiCommentsByIDNext =
       '/p1/subjects/{0}/comments?limit={1}&offset={2}';
